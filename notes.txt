@@ -1,0 +1,10 @@
+1. create the main.py file
+    from fastapi import FastAPI
+
+    app = FastAPI()
+
+    @app.get("/")
+    def index():
+        return "Hello World"
+        return {'data': {'name': 'shreenivas', 'age': '22', 'b-group': 'b+'}}
+    (this is enough, you can able to see the data using api endpoints)
