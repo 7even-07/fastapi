@@ -8,3 +8,283 @@
         return "Hello World"
         return {'data': {'name': 'shreenivas', 'age': '22', 'b-group': 'b+'}}
     (this is enough, you can able to see the data using api endpoints)
+
+
+2. typescripting
+    @app.get("/blogs/{id}")
+    def blog_item(id: int):
+        return {"data": {"data"}}
+
+# Query Parameters
+3. We can also able to get query parameters
+   we also can able add multiple attributes into the function seperating by comas
+   note: make sure the parameter names should be exactly match with link query.
+   if you wants a optional parameter, import optional from typing = sort: Optioanl[str] = None
+
+    def index(limit, published, third_parameter):
+        return {'data': f"The limit of the query is {limit}"}
+
+# Request Body
+    whenever your trying to get details from the client side that's called request body.
+    you can declare request body using pydantic by importing it and extend.
+    from pydantic import BaseModel
+    after extending you can write declare things about fields into it.
+    you can access the data whichever was uploaded from client side by using the "blog" parameter which we used for typescripting.
+
+    e.g:
+    @app.post("/blog")
+    def create_blog(blog: Blog):
+        return {"data": f"The name of the blog is {blog.title}, body is {blog.body} and its created on {blog.date}"}
+
+# Debugging fastapi web application
+    steps:
+        1. in your visual studio code you can see the light circle which moves according to the curson where it goes line by line.
+        2. click on it. so it will be marked as a final pause. which means debugging will not work after the line of the full stop.
+        3. you will find the debugger in sidebar, click on it and select -> run and debug -> python debugger -> fastapi
+
+        note: if you wants to run main.py on other port then you need to do this:
+            1. import uvicorn
+            2. if __name__ == "__main__":
+                    uvicorn.run(app, host="127.0.0.1", port=9000)
+
+# CRUD OPERATIONS:
+
+    - first create the requirements.txt file and add the important details into it like the         dependencies:
+    fastapi
+    uvicorn[standard]
+
+    - pydantic schemas: create the schemas.py in same directory and write this code
+        import the BaseModel - from pydantic import BaseModel
+        create class:
+            class Blog(BaseModel):
+            title: str
+            body: str
+        Pass the pydantic class as a parameter into the function. this will verify the input and serialize it.
+            from .schemas import Blog     # you also need to import this schemas
+            @app.post("/blog")
+            def create(request: Blog):
+                return request
+
+    - create database connection:
+        1. create database.py file into the same directory
+
+            from sqlalchemy import create_engine
+            from sqlalchemy.ext.declarative import declarative_base
+            from sqlalchemy.orm import sessionmaker
+
+            SQLALCHEMY_DATABASE_URL = "sqlite:///./blog.db"
+
+            engine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False})
+
+            SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
+
+            BASE = declarative_base()
+
+        2. create models.py file in same directory
+
+            from sqlalchemy import Column, Integer, String, Boolean
+            from .database import Base
+
+            class BlogModel(Base):
+                __tablename__ = "blogs"
+                id = Column(Integer, primary_key=True, index=True)
+                title = Column(String)
+                body = Column(String)
+        
+        3. the line which is used to create tables into database
+            go to the main.py file and write this code:
+
+                from .database import engine
+                from . import models
+
+                models.Base.metadata.create_all(engine)    # this line is so important
+        
+        4. In create function there is an another parameter for database session which we can use for to put data into database.
+            1. install Session = from sqlalchemy.orm import Session
+            2. install Depends = from fastapi import FastAPI, Depends
+            3. create the get_db function
+                # function get_db
+                def get_db():
+                    db = SessionLocal()
+                    try:
+                        yield db
+                    finally:
+                        db.close()
+            4. the basic structure how it looks:
+                def create(request: Blog, db: Session = Depends(get_db)):
+                    return request
+        
+    - The whole creation functionality:
+        @app.post("/blog")
+            def create(request: Blog, db: Session = Depends(get_db)):
+                new_blog = models.BlogModel(title=request.title, body=request.body)
+                db.add(new_blog)
+                db.commit()
+                db.refresh()
+                return new_blog           
+    
+    - List Of All contents
+        @app.get("/blog")
+        def list(db: Session = Depends(get_db)):
+            blogs = db.query(models.BlogModel).all()
+            return blogs
+
+    - Get the single item from db
+        @app.get("/blogs/{id}")
+        def blog_item(id, db: Session = Depends(get_db)):
+            # blog = db.query(models.BlogModel).get(id)
+            blog = db.query(models.BlogModel).filter(models.BlogModel.id == id).first()
+            return blog
+
+    - Response Status Code and HTTPException:
+        You just need to pass status_code into the decorator parameter
+            something like ths:
+                from fastapi import status
+                @app.post("/blog", status_code=status.HTTP_201_CREATED)
+            sometimes conditional status do we need to display then use this format:
+                from fastapi import Response
+                @app.get("/blogs/{id}", status_code=200)
+                def blog_item(id, response: Response ,db: Session = Depends(get_db)):
+                    # blog = db.query(models.BlogModel).get(id)
+                    blog = db.query(models.BlogModel).filter(models.BlogModel.id == id).first()
+                    if not blog:
+                        response.status_code = status.HTTP_204_NO_CONTENT
+                        return {'detail': f'blog with this {id} is not available.'}
+                    return blog
+
+        Either you can just use HTTPException:
+            from fastapi import status, HTTPException
+            @app.get("/blogs/{id}", status_code=200)
+            def blog_item(id, response: Response ,db: Session = Depends(get_db)):
+                # blog = db.query(models.BlogModel).get(id)
+                blog = db.query(models.BlogModel).filter(models.BlogModel.id == id).first()
+                if not blog:
+                    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail= f'blog with this {id} is not available.')
+                return blog
+        
+
+    - Edit the content:
+        @app.put("/blog/{id}")
+        def update(id: int,request: Blog, db: Session = Depends(get_db)):
+            blog = db.query(models.BlogModel).filter(models.BlogModel.id == id).first()
+            if not blog:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f'the {id} which your looking for is doesnt exit.')
+            blog.title = request.title
+            blog.body = request.body
+            db.commit()
+            db.refresh(blog)
+            return blog
+
+    - Delete the content:
+        @app.delete("/blog/{id}", status_code=status.HTTP_204_NO_CONTENT)
+        def delete_item(id: int, db: Session = Depends(get_db)):
+            db.query(models.BlogModel).filter(models.BlogModel.id==id).delete(synchronize_session=False)
+            db.commit()
+            return {"data": "data is successfully deleted."}
+
+# response_model:
+    basically this model is we pass into the decorator, by using this we can fetch only those details which we declared into the response_model into the schemas.
+
+    1. first create a class for to display only those data which we wants:
+        class ShowBlog(Blog):
+            pass
+        or
+        we use this schema when we are dealing with orm or sqlalchemy
+        class ShowBlog(Blog):
+            class Config():
+                orm_mode = True
+        when your wants to use response_model for list then you need to use different format:
+            from typing import List
+            @app.get("/blogs", response_model=List[ShowBlog])
+    2. then pass this schema into the response_model parameter within decorators.
+        from .schemas import Blog, ShowBlog
+        @app.get("/blogs/{id}", status_code=200, response_model=ShowBlog)
+
+
+
+# Create User:
+
+    1. First create the schema:
+        class UserSchema(BaseModel):
+            name: str
+            email: str
+            password: str
+        
+    2. create models:
+        class UserMOdel(Base):
+            __tablename__ = "users"
+            id = Column(Integer, primary_key=True, index=True)
+            name = Column(String)
+            email_addr = Column(String)
+            password = Column(String)
+
+
+# Hashing Password:
+    1. install package: passlib and bcrypt  #put this "passlib" into the requirements.txt file.
+        passlib
+        bcrypt==3.2.2
+    2. import CryptContext - from passlib.context import CryptContext
+    3. define new variable:
+        pwd_cxt = CryptContext(schemas=["bcrypt"], deprecated="auto")
+    4. create a file called hashing in same directory and creatre the class and add important function regaring hashing and others.
+        from passlib.context import CryptContext
+        import hashlib
+
+        pwd_cxt = CryptContext(schemes=["bcrypt"], deprecated="auto")
+        class Hash():
+            def hash_password(password: str) -> str:
+                return pwd_cxt.hash(
+                    hashlib.sha256(password.encode("utf-8")).hexdigest()
+                )
+    5. Use those hasing function into main file
+        from .hashing import Hash
+        new_user = models.UserModel(name=request.name, email_addr=request.email_addr, password=Hash.hash_password(request.password))
+
+
+# tags: this are use for differnciate the routes
+    1. we pass tags into decorators
+        @app.post("/blog", status_code=status.HTTP_201_CREATED, tags=['blogs'])
+
+
+# Relationships (Foreign Keys)
+    1. import relationships:
+        from sqlalchemy.orm import relationship
+    2. write this line of code
+        in child class:
+            from sqlalchemy import ForeignKey
+            user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+
+            creator = relationship("UserModel", back_populates="blogs")
+        in parent class:
+            blogs = relationship("BlogModel, back_populates="creator")
+    3. we need to pass the user_id in post while adding blog we can say.
+    4. if we wants to see the blog with the creator details as well then do this:
+        schemas.py:
+            from typing import Optional
+            from typing import List
+            class UserResponse(BaseModel):
+                name: str
+                email_addr: str
+                blogs: List[Blog] = []
+
+                class Config:
+                    form_attributes = True
+
+
+            class ShowBlog(BaseModel):
+                title: str
+                body: str
+                creator: Optional[UserResponse] = None
+                class Config():
+                    from_attributes = True
+
+# Bigger application - API Router:
+    1. Create routers directory into blog or app folder
+    2. create __init__.py
+    3. import APIRouter - from fastapi import APIRouter
+    4. initalize APIRouter: router = APIRouter()
+    5. declare the routes (CRUD)
+    6. then register the router in main.py:
+        import the blog from router folder/directory - from .routers import blog
+
+        app.include_router(blog.router)
