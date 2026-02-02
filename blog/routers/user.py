@@ -5,27 +5,23 @@ from ..schemas import  UserSchema, UserResponse
 from ..import models
 from sqlalchemy.orm import Session
 from ..hashing import Hash
+from ..repository import user
 
 
-router = APIRouter()
+router = APIRouter(
+    prefix="/user",
+    tags=['user']
+)
 
 
-@router.post("/user", response_model=UserResponse, status_code=status.HTTP_201_CREATED, tags=['users'])
+@router.post("/", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 def create_user(request: UserSchema, db: Session = Depends(get_db)):
-    new_user = models.UserModel(name=request.name, email_addr=request.email_addr, password=Hash.hash_password(request.password))
-    db.add(new_user)
-    db.commit()
-    db.refresh(new_user)
-    return new_user
+    return user.create_user(request, db)
 
-@router.get("/user", response_model=List[UserResponse], tags=['users'])
+@router.get("/", response_model=List[UserResponse])
 def list_users(db: Session = Depends(get_db)):
-    users = db.query(models.UserModel).all()
-    return users
+    return user.list_users(db)
 
-@router.get("/user/{id}", response_model=UserResponse, status_code=status.HTTP_200_OK, tags=['users'])
+@router.get("/{id}", response_model=UserResponse, status_code=status.HTTP_200_OK)
 def get_user(id: int, db: Session = Depends(get_db)):
-    user = db.query(models.UserModel).filter(models.UserModel.id == id).first()
-    if not user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail= f'No user found {id}')
-    return user
+    return user.get_user(id, db)

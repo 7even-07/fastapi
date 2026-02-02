@@ -30,7 +30,7 @@ class UserResponse(BaseModel):
     blogs: List[Blog] = []
 
     class Config:
-        form_attributes = True
+        from_attributes = True
 
 
 class ShowBlog(BaseModel):
@@ -39,3 +39,14 @@ class ShowBlog(BaseModel):
     creator: Optional[UserResponse] = None
     class Config():
         from_attributes = True
+
+class Login(BaseModel):
+    username: str
+    password: str
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str
+
+class TokenData(BaseModel):
+    email_addr: Optional[str] = None
